@@ -33,6 +33,7 @@ import {
   UserCircle,
   Building2,
   Clock,
+  ChevronDown,
 } from "lucide-react";
 import { sortAlphabetically, selectSortedByName } from "../utils/alphabetical";
 
@@ -49,6 +50,61 @@ const formatPhone334 = (input) => {
   if (digits.length <= 3) return digits;
   if (digits.length <= 6) return `${digits.slice(0, 3)}-${digits.slice(3)}`;
   return `${digits.slice(0, 3)}-${digits.slice(3, 6)}-${digits.slice(6)}`;
+};
+
+// Custom slow-scrollable select dropdown (native <select> popups are OS-controlled)
+const SlowSelect = ({ value, onChange, options, placeholder = "Select..." }) => {
+  const [open, setOpen] = useState(false);
+  const containerRef = useRef(null);
+
+  useEffect(() => {
+    const handleOutside = (e) => {
+      if (containerRef.current && !containerRef.current.contains(e.target)) {
+        setOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handleOutside);
+    return () => document.removeEventListener("mousedown", handleOutside);
+  }, []);
+
+  const selectedOption = options.find((opt) => opt.value === value);
+
+  return (
+    <div className="relative w-full" ref={containerRef}>
+      <button
+        type="button"
+        onClick={() => setOpen((prev) => !prev)}
+        className="px-3 text-sm border border-gray-200 rounded-lg bg-white outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all shadow-sm h-10 w-full flex items-center justify-between gap-2 text-left"
+      >
+        <span className="truncate text-gray-800">
+          {selectedOption ? selectedOption.label : placeholder}
+        </span>
+        <ChevronDown className={`w-4 h-4 text-gray-400 shrink-0 transition-transform ${open ? "rotate-180" : ""}`} />
+      </button>
+      {open && (
+        <div
+          data-slow-scroll="true"
+          className="absolute left-0 right-0 mt-1 bg-white border border-gray-200 rounded-lg shadow-lg z-50 max-h-60 overflow-y-auto py-1"
+        >
+          {options.map((opt) => (
+            <button
+              key={opt.value}
+              type="button"
+              onClick={() => {
+                onChange(opt.value);
+                setOpen(false);
+              }}
+              className={`w-full px-3 py-2 text-left text-sm hover:bg-blue-50 transition-colors truncate ${
+                opt.value === value ? "bg-blue-50 text-blue-700 font-semibold" : "text-gray-700"
+              }`}
+            >
+              {opt.label}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
 };
 
 // Reusable async searchable dropdown for filter fields using React Portal
@@ -1872,26 +1928,25 @@ const CustomerList = () => {
             {/* Left Side: Additional Filters */}
             <div className="flex flex-wrap items-center gap-3">
               {/* Telecaller */}
-              <div className="flex flex-col min-w-[140px]">
+              <div className="flex flex-col min-w-[160px]">
                 <label className="text-[11px] font-bold text-gray-500 mb-1 uppercase tracking-wider">Telecaller</label>
-                <select
+                <SlowSelect
                   value={pendingFilterTelecaller}
-                  onChange={(e) => setPendingFilterTelecaller(e.target.value)}
-                  className="px-3 text-sm border border-gray-200 rounded-lg bg-white outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all shadow-sm h-10 w-full"
-                >
-                  <option value="">All Telecallers</option>
-                  {employees
-                    ?.filter((emp) => emp.role === "Telecaller")
-                    .map((emp) => {
-                      const fullName = `${emp.first_name || ""} ${emp.last_name || ""}`.trim();
-                      const displayName = fullName || emp.username;
-                      return (
-                        <option key={emp.id} value={emp.username}>
-                          {displayName}
-                        </option>
-                      );
-                    })}
-                </select>
+                  onChange={setPendingFilterTelecaller}
+                  placeholder="All Telecallers"
+                  options={[
+                    { value: "", label: "All Telecallers" },
+                    ...(employees
+                      ?.filter((emp) => emp.role === "Telecaller")
+                      .map((emp) => {
+                        const fullName = `${emp.first_name || ""} ${emp.last_name || ""}`.trim();
+                        return {
+                          value: emp.username,
+                          label: fullName || emp.username,
+                        };
+                      }) || []),
+                  ]}
+                />
               </div>
 
               {/* From Date */}

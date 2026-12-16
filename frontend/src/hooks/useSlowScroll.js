@@ -2,8 +2,8 @@ import { useEffect } from 'react';
 
 /** Fallback height of one dropdown option/row (px) if not measurable. */
 const DEFAULT_ITEM_HEIGHT = 36;
-/** Exact number of options to scroll per wheel notch / step (3x slower). */
-const OPTIONS_PER_SCROLL = 1;
+/** Exact number of options to scroll per wheel notch / step. */
+const OPTIONS_PER_SCROLL = 3;
 /** Minimum ms between scroll steps so trackpads/fast wheels stay very slow. */
 const STEP_COOLDOWN_MS = 160;
 /** Cover all dropdown heights (including max-h-96 / 26rem / 500px), not full-page wrappers. */
