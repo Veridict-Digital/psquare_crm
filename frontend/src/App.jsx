@@ -30,7 +30,7 @@ import LeadList from './pages/LeadList';
 import ProductCombinations from './pages/ProductCombinations';
 import ProductPricing from './pages/ProductPricing';
 import RecycleBin from './pages/RecycleBin';
-import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
+import { BrowserRouter as Router, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from './context/AuthContext';
 import { useGlobalSlowScroll } from './hooks/useSlowScroll';
 import { useAlphabeticalSelects } from './hooks/useAlphabeticalSelects';
@@ -74,15 +74,20 @@ const FeatureGuard = ({ feature, children }) => {
 
 const AppContent = () => {
   const { isOpen } = useSidebar();
+  const { isAuthenticated } = useAuth();
+  const location = useLocation();
   useGlobalSlowScroll();
   useAlphabeticalSelects();
 
+  const isAuthPage = ['/', '/login', '/register', '/forgot-password'].includes(location.pathname);
+  const showSidebar = isAuthenticated && !isAuthPage;
+
   return (
     <>
-      <Navigation />
+      {showSidebar && <Navigation />}
       <div
         className={`app-main transition-all duration-300 ${
-          isOpen ? 'ml-64' : 'ml-20'
+          showSidebar ? (isOpen ? 'ml-64' : 'ml-20') : ''
         }`}
       >
         <Routes>

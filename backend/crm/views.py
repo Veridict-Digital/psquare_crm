@@ -1813,7 +1813,9 @@ class OrderViewSet(viewsets.ModelViewSet):
         queryset = Order.objects.select_related('customer', 'agent', 'created_by').all().order_by('-id')
         
         # Enforce role-based visibility for orders
-        if user and hasattr(user, 'role') and user.role != 'Admin':
+        # Telecaller and Employee see only orders they created or are assigned to;
+        # Admin and custom roles (like Accountant) with Orders access see all orders.
+        if user and hasattr(user, 'role') and user.role in ['Telecaller', 'Employee']:
             from django.db.models import Q
             queryset = queryset.filter(Q(created_by=user) | Q(agent=user))
         # Get filter params
