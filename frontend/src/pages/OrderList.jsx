@@ -974,119 +974,87 @@ const OrderList = () => {
           className="flex-none soft-panel p-3 mb-3"
         >
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6 gap-4 mb-2">
-            {/* ================= ROW 1 (Order Basic Filters) ================= */}
-            {/* Search */}
-            <div className="flex flex-col">
-              <label className="text-[11px] font-bold text-gray-500 mb-1 uppercase tracking-wider">Search Order</label>
-              <div className="relative">
-                <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 w-4 h-4" />
-                <input
-                  type="text"
-                  placeholder="Order ID / Customer..."
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                  className="pl-10 pr-3 py-2 border border-gray-200 rounded-lg text-sm w-full outline-none focus:ring-2 focus:ring-green-500/20 focus:border-green-500 transition-all shadow-sm h-10"
-                />
+            {/* ================= ROW 1 (Order Basic Filters - 5 items) ================= */}
+            <div className="xl:col-span-6 lg:col-span-4 col-span-1 grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4">
+              {/* Status Filter */}
+              <div className="flex flex-col">
+                <label className="text-[11px] font-bold text-gray-500 mb-1 uppercase tracking-wider">Order Status</label>
+                <select
+                  value={filterStatus}
+                  onChange={(e) => setFilterStatus(e.target.value)}
+                  className="px-3 py-2 border border-gray-200 rounded-lg text-sm w-full bg-white outline-none focus:ring-2 focus:ring-green-500/20 focus:border-green-500 transition-all shadow-sm h-10"
+                >
+                  <option value="">All Statuses</option>
+                  <option value="Ordered">Ordered</option>
+                  <option value="Placed">Placed</option>
+                  <option value="Preparing">Preparing</option>
+                  <option value="Dispatched">Dispatched</option>
+                  <option value="Delivered">Delivered</option>
+                  <option value="Cancelled">Cancelled</option>
+                </select>
               </div>
-            </div>
 
-            {/* Status Filter */}
-            <div className="flex flex-col">
-              <label className="text-[11px] font-bold text-gray-500 mb-1 uppercase tracking-wider">Order Status</label>
-              <select
-                value={filterStatus}
-                onChange={(e) => setFilterStatus(e.target.value)}
-                className="px-3 py-2 border border-gray-200 rounded-lg text-sm w-full bg-white outline-none focus:ring-2 focus:ring-green-500/20 focus:border-green-500 transition-all shadow-sm h-10"
-              >
-                <option value="">All Statuses</option>
-                <option value="Ordered">Ordered</option>
-                <option value="Placed">Placed</option>
-                <option value="Preparing">Preparing</option>
-                <option value="Dispatched">Dispatched</option>
-                <option value="Delivered">Delivered</option>
-                <option value="Cancelled">Cancelled</option>
-              </select>
-            </div>
+              {/* Payment Status Filter */}
+              <div className="flex flex-col">
+                <label className="text-[11px] font-bold text-gray-500 mb-1 uppercase tracking-wider">Payment Status</label>
+                <select
+                  value={filterPaymentStatus}
+                  onChange={(e) => setFilterPaymentStatus(e.target.value)}
+                  className="px-3 py-2 border border-gray-200 rounded-lg text-sm w-full bg-white outline-none focus:ring-2 focus:ring-green-500/20 focus:border-green-500 transition-all shadow-sm h-10"
+                >
+                  <option value="">All Payments</option>
+                  <option value="No Status">No Status</option>
+                  <option value="Paid">Paid</option>
+                  <option value="Partial">Partial</option>
+                  <option value="Credit">Credit</option>
+                  <option value="Advance">Advance</option>
+                  <option value="Advance Payment Received">Advance Payment Received</option>
+                  <option value="COD">COD</option>
+                </select>
+              </div>
 
-            {/* Payment Status Filter */}
-            <div className="flex flex-col">
-              <label className="text-[11px] font-bold text-gray-500 mb-1 uppercase tracking-wider">Payment Status</label>
-              <select
-                value={filterPaymentStatus}
-                onChange={(e) => setFilterPaymentStatus(e.target.value)}
-                className="px-3 py-2 border border-gray-200 rounded-lg text-sm w-full bg-white outline-none focus:ring-2 focus:ring-green-500/20 focus:border-green-500 transition-all shadow-sm h-10"
-              >
-                <option value="">All Payments</option>
-                <option value="No Status">No Status</option>
-                <option value="Paid">Paid</option>
-                <option value="Partial">Partial</option>
-                <option value="Credit">Credit</option>
-                <option value="Advance">Advance</option>
-                <option value="Advance Payment Received">Advance Payment Received</option>
-                <option value="COD">COD</option>
-              </select>
-            </div>
+              {/* Payment Balance Filter */}
+              <div className="flex flex-col">
+                <label className="text-[11px] font-bold text-gray-500 mb-1 uppercase tracking-wider">Payment Balance</label>
+                <select
+                  value={balanceStatus}
+                  onChange={(e) => setBalanceStatus(e.target.value)}
+                  className="px-3 py-2 border border-gray-200 rounded-lg text-sm w-full bg-white outline-none focus:ring-2 focus:ring-green-500/20 focus:border-green-500 transition-all shadow-sm h-10"
+                >
+                  <option value="">All Balances</option>
+                  <option value="pending">Has Pending Amount</option>
+                  <option value="fully_paid">Fully Paid</option>
+                </select>
+              </div>
 
-            {/* Payment Balance Filter */}
-            <div className="flex flex-col">
-              <label className="text-[11px] font-bold text-gray-500 mb-1 uppercase tracking-wider">Payment Balance</label>
-              <select
-                value={balanceStatus}
-                onChange={(e) => setBalanceStatus(e.target.value)}
-                className="px-3 py-2 border border-gray-200 rounded-lg text-sm w-full bg-white outline-none focus:ring-2 focus:ring-green-500/20 focus:border-green-500 transition-all shadow-sm h-10"
-              >
-                <option value="">All Balances</option>
-                <option value="pending">Has Pending Amount</option>
-                <option value="fully_paid">Fully Paid</option>
-              </select>
-            </div>
-
-            {/* Product Name Filter */}
-            <div className="flex flex-col">
-              <label className="text-[11px] font-bold text-gray-500 mb-1 uppercase tracking-wider">Product Name</label>
-              <div className="relative">
-                <Package className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 w-4 h-4" />
-                <input
-                  type="text"
-                  placeholder="Product..."
+              {/* Product Name Filter */}
+              <div className="flex flex-col">
+                <label className="text-[11px] font-bold text-gray-500 mb-1 uppercase tracking-wider">Product Name</label>
+                <SearchableDropdown
                   value={productName}
-                  onChange={(e) => setProductName(e.target.value)}
-                  className="pl-10 pr-3 py-2 border border-gray-200 rounded-lg text-sm w-full outline-none focus:ring-2 focus:ring-green-500/20 focus:border-green-500 transition-all shadow-sm h-10"
+                  onChange={setProductName}
+                  fetchUrl="/api/products/unique_titles/"
+                  placeholder="Product..."
                 />
               </div>
-            </div>
 
-            {/* Cust Type */}
-            <div className="flex flex-col">
-              <label className="text-[11px] font-bold text-gray-500 mb-1 uppercase tracking-wider">Cust. Type</label>
-              <select
-                value={customerCustomerType}
-                onChange={(e) => setCustomerCustomerType(e.target.value)}
-                className="px-3 py-2 border border-gray-200 rounded-lg text-sm w-full bg-white outline-none focus:ring-2 focus:ring-green-500/20 focus:border-green-500 transition-all shadow-sm h-10"
-              >
-                <option value="">All Cust Types</option>
-                {customerTypes?.map(ct => (
-                  <option key={ct.id} value={ct.name}>{ct.name}</option>
-                ))}
-              </select>
+              {/* Cust Type */}
+              <div className="flex flex-col">
+                <label className="text-[11px] font-bold text-gray-500 mb-1 uppercase tracking-wider">Cust. Type</label>
+                <select
+                  value={customerCustomerType}
+                  onChange={(e) => setCustomerCustomerType(e.target.value)}
+                  className="px-3 py-2 border border-gray-200 rounded-lg text-sm w-full bg-white outline-none focus:ring-2 focus:ring-green-500/20 focus:border-green-500 transition-all shadow-sm h-10"
+                >
+                  <option value="">All Cust Types</option>
+                  {customerTypes?.map(ct => (
+                    <option key={ct.id} value={ct.name}>{ct.name}</option>
+                  ))}
+                </select>
+              </div>
             </div>
 
             {/* ================= ROW 2 (Customer Profile Filters) ================= */}
-            {/* Agent Filter */}
-            <div className="flex flex-col">
-              <label className="text-[11px] font-bold text-gray-500 mb-1 uppercase tracking-wider">Order Telecaller</label>
-              <select
-                value={filterAgent}
-                onChange={(e) => setFilterAgent(e.target.value)}
-                className="px-3 py-2 border border-gray-200 rounded-lg text-sm w-full bg-white outline-none focus:ring-2 focus:ring-green-500/20 focus:border-green-500 transition-all shadow-sm h-10"
-              >
-                <option value="">All Telecallers</option>
-                {allAgents.map(agent => (
-                  <option key={agent} value={agent}>{agent}</option>
-                ))}
-              </select>
-            </div>
-
             {/* Cust Phone */}
             <div className="flex flex-col">
               <label className="text-[11px] font-bold text-gray-500 mb-1 uppercase tracking-wider">Cust. Phone</label>
@@ -1142,6 +1110,21 @@ const OrderList = () => {
                 <option value="">All Org Types</option>
                 {organizationTypes?.map(org => (
                   <option key={org.id} value={org.name}>{org.name}</option>
+                ))}
+              </select>
+            </div>
+
+            {/* Agent Filter (Moved to last in Row 2 next to Org Type) */}
+            <div className="flex flex-col">
+              <label className="text-[11px] font-bold text-gray-500 mb-1 uppercase tracking-wider">Order Telecaller</label>
+              <select
+                value={filterAgent}
+                onChange={(e) => setFilterAgent(e.target.value)}
+                className="px-3 py-2 border border-gray-200 rounded-lg text-sm w-full bg-white outline-none focus:ring-2 focus:ring-green-500/20 focus:border-green-500 transition-all shadow-sm h-10"
+              >
+                <option value="">All Telecallers</option>
+                {allAgents.map(agent => (
+                  <option key={agent} value={agent}>{agent}</option>
                 ))}
               </select>
             </div>
@@ -1484,11 +1467,21 @@ const OrderList = () => {
                             <span className="text-sm font-semibold text-blue-600">₹{Math.round(parseFloat(order.total_amount || 0)).toLocaleString()}</span>
                           </td>
                           <td className="px-4 py-3 whitespace-nowrap">
-                            <span className="text-sm font-medium text-green-600">₹{Math.round(parseFloat(order.paid_amount || 0)).toLocaleString()}</span>
+                            <span className="text-sm font-medium text-green-600">
+                              ₹{Math.round(
+                                (order.payment_status === 'Paid' || order.payment_status === 'Advance Payment Received')
+                                  ? parseFloat(order.total_amount || 0)
+                                  : parseFloat(order.paid_amount || 0)
+                              ).toLocaleString()}
+                            </span>
                           </td>
                           <td className="px-4 py-3 whitespace-nowrap">
                             <span className="text-sm font-medium text-red-600">
-                              ₹{Math.round(parseFloat(order.total_amount || 0) - parseFloat(order.paid_amount || 0)).toLocaleString()}
+                              ₹{Math.round(
+                                (order.payment_status === 'Paid' || order.payment_status === 'Advance Payment Received')
+                                  ? 0
+                                  : Math.max(0, parseFloat(order.total_amount || 0) - parseFloat(order.paid_amount || 0))
+                              ).toLocaleString()}
                             </span>
                           </td>
                           <td className="px-4 py-3 whitespace-nowrap">

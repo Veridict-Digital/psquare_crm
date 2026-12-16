@@ -883,7 +883,6 @@ const OrderNew = () => {
       }
       if (productDropdownRef.current && !productDropdownRef.current.contains(event.target)) {
         setProductDropdownOpen(false);
-        setProductSearch("");
       }
     };
 
@@ -945,16 +944,25 @@ const OrderNew = () => {
   }, [formData.customer, customers, urlCustomer, formData.delivery_option]);
 
   // ========== FORM HANDLERS ==========
+  const capitalizeWords = (str) => {
+    if (!str) return "";
+    return str
+      .split(" ")
+      .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+      .join(" ");
+  };
+
   const handleFormChange = (e) => {
     const { name, value } = e.target;
     if (editMode) setHasChanges(true);
     if (name.startsWith('delivery_address.')) {
       const field = name.split('.')[1];
+      const nextVal = field === 'pincode' ? value : capitalizeWords(value);
       setFormData((prev) => ({
         ...prev,
         delivery_address: {
           ...prev.delivery_address,
-          [field]: value
+          [field]: nextVal
         }
       }));
     } else {
@@ -1827,7 +1835,7 @@ const OrderNew = () => {
       delivery_option: formData.delivery_option || 'primary',
       delivery_address: formData.delivery_address,
       total_amount: totals.total,
-      paid_amount: formData.payment_status === "Paid" ? totals.total :
+      paid_amount: (formData.payment_status === "Paid" || formData.payment_status === "Advance Payment Received") ? totals.total :
         formData.payment_status === "Partial" ? parseFloat(formData.partial_amount) : 0,
       items: pricedOrderItems.map((item) => {
         const product = products?.find((p) => p.id === item.product);
@@ -2949,10 +2957,11 @@ const OrderNew = () => {
                     Payment Status
                   </label>
                   {(() => {
-                    const PAYMENT_STATUS_RANK = { 'No Status': 0, Credit: 1, COD: 1, Advance: 2, 'Advance Payment Received': 2, Partial: 3, Paid: 4 };
+                    const PAYMENT_STATUS_RANK = { 'No Status': 0, Credit: 1, COD: 1, Advance: 2, Partial: 3, Paid: 4, 'Advance Payment Received': 4 };
                     const originalPaymentStatus = editMode ? (initialOrderState.payment_status || formData.payment_status) : null;
                     const originalPayRank = originalPaymentStatus ? (PAYMENT_STATUS_RANK[originalPaymentStatus] ?? 0) : 0;
-                    const isOriginalPaid = editMode && originalPaymentStatus === 'Paid';
+                    const isOriginalPaid = editMode && (originalPaymentStatus === 'Paid' || originalPaymentStatus === 'Advance Payment Received');
+                    const isAdvPayRec = (editMode && originalPaymentStatus === 'Advance Payment Received') || formData.payment_status === 'Advance Payment Received';
 
                     return (
                       <select
@@ -2966,9 +2975,13 @@ const OrderNew = () => {
                         <option value="Credit" disabled={editMode && originalPayRank > 1}>Credit {editMode && originalPayRank > 1 ? '(Not allowed)' : ''}</option>
                         <option value="COD" disabled={editMode && originalPayRank > 1}>COD {editMode && originalPayRank > 1 ? '(Not allowed)' : ''}</option>
                         <option value="Advance" disabled={editMode && originalPayRank > 2}>Advance {editMode && originalPayRank > 2 ? '(Not allowed)' : ''}</option>
-                        <option value="Advance Payment Received" disabled={editMode && originalPayRank > 2}>Advance Payment Received {editMode && originalPayRank > 2 ? '(Not allowed)' : ''}</option>
-                        <option value="Partial" disabled={editMode && originalPayRank > 3}>Partial {editMode && originalPayRank > 3 ? '(Not allowed)' : ''}</option>
-                        <option value="Paid" disabled={editMode && originalPayRank > 4}>Paid</option>
+                        <option value="Advance Payment Received" disabled={editMode && originalPayRank > 4}>Advance Payment Received</option>
+                        {!isAdvPayRec && (
+                          <>
+                            <option value="Partial" disabled={editMode && originalPayRank > 3}>Partial {editMode && originalPayRank > 3 ? '(Not allowed)' : ''}</option>
+                            <option value="Paid" disabled={editMode && originalPayRank > 4}>Paid</option>
+                          </>
+                        )}
                       </select>
                     );
                   })()}
@@ -3183,19 +3196,36 @@ const OrderNew = () => {
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-1">
                   <div className="relative" ref={productDropdownRef}>
                     <div className="flex items-center gap-1">
-                      <button
-                        type="button"
-                        onClick={() => setProductDropdownOpen(!productDropdownOpen)}
-                        className="flex-1 min-w-0 px-3 py-2 border border-gray-300 rounded-lg bg-white hover:bg-gray-50 text-left flex items-center justify-between"
-                      >
-                        <span className={`truncate ${selectedProduct ? "text-gray-900" : "text-gray-500"}`}>
-                          {selectedProduct
-                            ? products?.find((p) => p.id.toString() === selectedProduct.toString())?.title
-                            : "Select Product"}
-                        </span>
-                        <ChevronDown className={`w-4 h-4 text-gray-400 shrink-0 transition-transform ${productDropdownOpen ? "rotate-180" : ""}`} />
-                      </button>
-                      {selectedProduct && (
+                      <div className="relative flex-1 min-w-0">
+                        <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                        <input
+                          type="text"
+                          placeholder={
+                            selectedProduct
+                              ? products?.find((p) => p.id.toString() === selectedProduct.toString())?.title || "Search product..."
+                              : "Search or select product..."
+                          }
+                          value={productSearch}
+                          onFocus={() => setProductDropdownOpen(true)}
+                          onClick={() => setProductDropdownOpen(true)}
+                          onChange={(e) => {
+                            setProductSearch(e.target.value);
+                            setProductDropdownOpen(true);
+                          }}
+                          className={`w-full pl-9 pr-8 py-2 border border-gray-300 rounded-lg bg-white hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm ${
+                            selectedProduct ? "border-blue-400 font-medium text-gray-900 placeholder-gray-800" : "text-gray-900"
+                          }`}
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setProductDropdownOpen(!productDropdownOpen)}
+                          className="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
+                          tabIndex={-1}
+                        >
+                          <ChevronDown className={`w-4 h-4 transition-transform ${productDropdownOpen ? "rotate-180" : ""}`} />
+                        </button>
+                      </div>
+                      {(selectedProduct || productSearch) && (
                         <button
                           type="button"
                           onClick={() => {
@@ -3204,7 +3234,7 @@ const OrderNew = () => {
                             setProductDropdownOpen(false);
                           }}
                           className="p-2 border border-gray-300 rounded-lg bg-white text-gray-500 hover:text-red-600 hover:bg-red-50 hover:border-red-200 transition-colors"
-                          title="Clear selected product"
+                          title="Clear selected product and search"
                         >
                           <X className="w-4 h-4" />
                         </button>
@@ -3213,27 +3243,17 @@ const OrderNew = () => {
 
                     {productDropdownOpen && (
                       <div className="absolute z-50 w-full mt-1 bg-white border border-gray-300 rounded-lg shadow-lg max-h-[26rem] overflow-hidden flex flex-col">
-                        <div className="p-2 border-b border-gray-200 shrink-0">
-                          <input
-                            type="text"
-                            placeholder="Search..."
-                            value={productSearch}
-                            onChange={(e) => setProductSearch(e.target.value)}
-                            className="w-full px-2 py-1 border border-gray-300 rounded text-sm"
-                          />
-                        </div>
-                        <div className="py-1 overflow-auto max-h-[21rem]">
+                        <div className="py-1 overflow-auto max-h-[24rem]">
                           {selectedProduct && (
                             <button
                               type="button"
                               onClick={() => {
                                 setSelectedProduct("");
                                 setProductDropdownOpen(false);
-                                setProductSearch("");
                               }}
                               className="w-full px-3 py-2 text-left hover:bg-red-50 text-red-600 text-sm font-medium border-b border-gray-100"
                             >
-                              Clear selection
+                              Clear selected product
                             </button>
                           )}
                           {filteredProducts
@@ -3245,10 +3265,9 @@ const OrderNew = () => {
                                 onClick={() => {
                                   setSelectedProduct(product.id);
                                   setProductDropdownOpen(false);
-                                  setProductSearch("");
                                 }}
                                 className={`w-full px-3 py-2.5 text-left hover:bg-gray-100 flex items-center space-x-3 ${
-                                  selectedProduct?.toString() === product.id.toString() ? "bg-blue-50" : ""
+                                  selectedProduct?.toString() === product.id.toString() ? "bg-blue-50 font-semibold" : ""
                                 }`}
                               >
                                 {product.image ? (

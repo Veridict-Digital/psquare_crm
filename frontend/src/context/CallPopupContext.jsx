@@ -4,6 +4,7 @@ import axios from '../api/axios';
 import { useQueryClient, useQuery } from '@tanstack/react-query';
 import CallPopup from '../components/CallPopup';
 import { sortAlphabetically } from '../utils/alphabetical';
+import { useAuth } from './AuthContext';
 
 const CallPopupContext = createContext();
 
@@ -11,6 +12,7 @@ export const useCallPopup = () => useContext(CallPopupContext);
 
 export const CallPopupProvider = ({ children }) => {
   const navigate = useNavigate();
+  const { isAuthenticated } = useAuth();
   const [isVisible, setIsVisible] = useState(false);
   const [isEmbedded, setIsEmbedded] = useState(false);
   const [isMinimized, setIsMinimized] = useState(false);
@@ -43,6 +45,7 @@ export const CallPopupProvider = ({ children }) => {
       console.log('Assumptions data:', response.data);
       return response.data;
     },
+    enabled: isAuthenticated,
   });
   const { data: assumptions2, refetch: refetchAssumptions2 } = useQuery({
     queryKey: ['assumptions2'],
@@ -51,6 +54,7 @@ export const CallPopupProvider = ({ children }) => {
       console.log('Assumptions2 data:', response.data);
       return response.data;
     },
+    enabled: isAuthenticated,
   });
   const { data: assumptions3, refetch: refetchAssumptions3 } = useQuery({
     queryKey: ['assumptions3'],
@@ -59,6 +63,7 @@ export const CallPopupProvider = ({ children }) => {
       console.log('Assumptions3 data:', response.data);
       return response.data;
     },
+    enabled: isAuthenticated,
   });
   const queryClient = useQueryClient();
 

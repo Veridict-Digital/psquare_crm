@@ -2807,10 +2807,18 @@ const CustomerDetail = () => {
                             ₹{Math.round(parseFloat(order.total_amount || 0)).toLocaleString()}
                           </td>
                           <td className="px-2 py-1 whitespace-nowrap text-gray-900 font-medium text-sm">
-                            ₹{Math.round(parseFloat(order.paid_amount || 0)).toLocaleString()}
+                            ₹{Math.round(
+                              (order.payment_status === 'Paid' || order.payment_status === 'Advance Payment Received')
+                                ? parseFloat(order.total_amount || 0)
+                                : parseFloat(order.paid_amount || 0)
+                            ).toLocaleString()}
                           </td>
                           <td className="px-2 py-1 whitespace-nowrap text-gray-900 font-medium text-sm">
-                            ₹{Math.round(parseFloat(order.total_amount || 0) - parseFloat(order.paid_amount || 0)).toLocaleString()}
+                            ₹{Math.round(
+                              (order.payment_status === 'Paid' || order.payment_status === 'Advance Payment Received')
+                                ? 0
+                                : Math.max(0, parseFloat(order.total_amount || 0) - parseFloat(order.paid_amount || 0))
+                            ).toLocaleString()}
                           </td>
                         </tr>
                       ))}

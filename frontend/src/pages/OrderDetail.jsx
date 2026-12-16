@@ -293,9 +293,65 @@ const OrderDetail = () => {
   };
 
   const getPaymentStatusBadge = (status) => {
-    return status === 'Paid'
+    return status === 'Paid' || status === 'Advance Payment Received'
       ? 'bg-emerald-100 text-emerald-800'
       : 'bg-rose-100 text-rose-800';
+  };
+
+  const renderCustomerContacts = () => {
+    const rawPhones = order?.customer_details?.phones || [];
+    const primaryPhone = order?.customer_details?.phone;
+    const seen = new Set();
+    const list = [];
+
+    rawPhones.forEach((p) => {
+      const num = (p?.phone || '').trim();
+      if (num && !seen.has(num)) {
+        seen.add(num);
+        list.push({ phone: num, is_primary: Boolean(p?.is_primary) });
+      }
+    });
+
+    if (primaryPhone && !seen.has(primaryPhone.trim())) {
+      list.unshift({ phone: primaryPhone.trim(), is_primary: true });
+    } else if (primaryPhone && !list.some((item) => item.is_primary)) {
+      list.forEach((item) => {
+        if (item.phone === primaryPhone.trim()) {
+          item.is_primary = true;
+        }
+      });
+    }
+
+    if (list.length === 0) return null;
+
+    const firstRow = list.slice(0, 4);
+    const secondRow = list.slice(4);
+
+    return (
+      <div className="flex flex-col">
+        <div>
+          <strong>Contact:</strong>{" "}
+          {firstRow.map((p, idx) => (
+            <span key={p.phone}>
+              {idx > 0 ? ", " : ""}
+              {p.phone}
+              {p.is_primary && <span className="text-blue-600 font-bold ml-0.5">(p)</span>}
+            </span>
+          ))}
+        </div>
+        {secondRow.length > 0 && (
+          <div>
+            {secondRow.map((p, idx) => (
+              <span key={p.phone}>
+                {idx > 0 ? ", " : ""}
+                {p.phone}
+                {p.is_primary && <span className="text-blue-600 font-bold ml-0.5">(p)</span>}
+              </span>
+            ))}
+          </div>
+        )}
+      </div>
+    );
   };
 
   // Helper: Prefer order delivery address (incl. custom) over live customer address
@@ -737,13 +793,13 @@ const OrderDetail = () => {
                   <div style={{ width: "50%" }} className="pr-2">
                     <div className="font-bold" style={{ fontSize: "11px" }}>PARU ENTERPRISES</div>
                     <div className="text-[11px] mt-0.5 whitespace-pre-wrap leading-normal text-gray-800">
-                      A SQUARE PLAZA GR FLR OPP
-                      {"\n"}NARMADA GARDEN SANGVI PUNE
+                      Behind Hotel Gagraj
+                      {"\n"}Shastri Nagar kasarwadi Pcmc Pune Maharastra 411034
                     </div>
                   </div>
                   <div style={{ width: "50%" }} className="pl-2 text-[11px] text-gray-800 self-start mt-0.5">
                     <div><strong>GSTIN/UIN:</strong> 27AKCPP9722G1ZY</div>
-                    <div><strong>Contact:</strong> 9960345670</div>
+                    <div><strong>Contact:</strong> 9960888870</div>
                     <div><strong>E-Mail:</strong> Dcrpsquare@gmail.co</div>
                   </div>
                 </div>
@@ -814,7 +870,7 @@ const OrderDetail = () => {
                     </div>
                     <div className="text-[11px] mt-0.5 whitespace-pre-wrap leading-tight font-bold text-black">{getDeliveryAddress() || "—"}</div>
                     <div className="text-[11px] mt-1 text-black font-bold">
-                      {order.customer_details?.phone && <div><strong>Contact:</strong> {order.customer_details.phone}</div>}
+                      {renderCustomerContacts()}
                     </div>
                   </div>
                   <div>
@@ -831,7 +887,7 @@ const OrderDetail = () => {
                     </div>
                     <div className="text-[11px] mt-0.5 whitespace-pre-wrap leading-tight text-black font-bold">{getDeliveryAddress() || "—"}</div>
                     <div className="text-[11px] mt-1 text-black font-bold">
-                      {order.customer_details?.phone && <div><strong>Contact:</strong> {order.customer_details.phone}</div>}
+                      {renderCustomerContacts()}
                       <div><strong>State Name:</strong> {order.customer_details?.state || 'Maharashtra'}, Code: {order.customer_details?.state ? (order.customer_details.gstin_no ? order.customer_details.gstin_no.slice(0, 2) : '—') : '27'}</div>
                       {order.customer_details?.gstin_no && <div><strong>GSTIN/UIN:</strong> {formatGtin(order.customer_details.gstin_no)}</div>}
                     </div>
@@ -971,6 +1027,30 @@ const OrderDetail = () => {
                 </div>
                 <div className="font-bold text-[10px]">E. & O.E</div>
               </div>
+
+              {/* Partial / Pending Payment Breakdown */}
+              {(() => {
+                const totalOrderAmt = parseFloat(order?.total_amount) || roundedGrandTotal || 0;
+                const effectivePaid =
+                  order?.payment_status === 'Paid' || order?.payment_status === 'Advance Payment Received'
+                    ? totalOrderAmt
+                    : parseFloat(order?.paid_amount || 0);
+                const remainingAmt = Math.max(0, totalOrderAmt - effectivePaid);
+                if (order?.payment_status === 'Partial' || (effectivePaid > 0 && remainingAmt > 0)) {
+                  return (
+                    <div className="inv-row inv-border-b inv-cell flex justify-between items-center bg-amber-50/40" style={{ padding: "5px 6px", fontSize: "10px" }}>
+                      <div>
+                        <strong>Payment Status:</strong> <span className="font-bold">{order.payment_status}</span>
+                      </div>
+                      <div className="flex gap-6">
+                        <span><strong>Paid Amount:</strong> <span className="text-green-700 font-bold">{formatCurrency(effectivePaid)}</span></span>
+                        <span><strong>Remaining Amount:</strong> <span className="text-red-600 font-bold">{formatCurrency(remainingAmt)}</span></span>
+                      </div>
+                    </div>
+                  );
+                }
+                return null;
+              })()}
 
               {/* HSN/SAC Tax Breakdown Table */}
               <div className="inv-w-100 inv-border-b">

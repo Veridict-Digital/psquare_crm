@@ -404,6 +404,8 @@ class OrderSerializer(serializers.ModelSerializer):
                     product.stock_qty -= quantity
                     product.save()
             order.total_amount = sum((item.total_price or 0) for item in order.items.all())
+            if order.payment_status in ['Paid', 'Advance Payment Received']:
+                order.paid_amount = order.total_amount
             order.save()
             logger.warning(f"Order created: {order}")
             return order
@@ -459,9 +461,9 @@ class OrderSerializer(serializers.ModelSerializer):
         PAYMENT_STATUS_RANK = {
             'No Status': 0,
             'Credit': 1, 'COD': 1,
-            'Advance': 2, 'Advance Payment Received': 2,
+            'Advance': 2,
             'Partial': 3,
-            'Paid': 4
+            'Paid': 4, 'Advance Payment Received': 4
         }
 
         new_status = validated_data.get('status')
@@ -477,8 +479,8 @@ class OrderSerializer(serializers.ModelSerializer):
         if new_payment_status and instance.payment_status:
             old_pay_rank = PAYMENT_STATUS_RANK.get(instance.payment_status, 1)
             new_pay_rank = PAYMENT_STATUS_RANK.get(new_payment_status, 1)
-            if instance.payment_status == 'Paid' and new_payment_status != 'Paid':
-                raise serializers.ValidationError({'payment_status': "Cannot revert payment status once it is Paid."})
+            if instance.payment_status in ['Paid', 'Advance Payment Received'] and new_payment_status != instance.payment_status:
+                raise serializers.ValidationError({'payment_status': f"Cannot revert payment status once it is {instance.payment_status}."})
             elif new_pay_rank < old_pay_rank:
                 raise serializers.ValidationError({'payment_status': f"Cannot revert payment status from {instance.payment_status} to {new_payment_status}."})
 
@@ -488,6 +490,8 @@ class OrderSerializer(serializers.ModelSerializer):
         # Update order fields
         for attr, value in validated_data.items():
             setattr(instance, attr, value)
+        if instance.payment_status in ['Paid', 'Advance Payment Received']:
+            instance.paid_amount = instance.total_amount
         instance.save()
 
         # Safely update items if provided

@@ -1188,8 +1188,17 @@ class CustomerViewSet(viewsets.ModelViewSet):
 
         total_calls = call_logs.count()
         total_orders = orders.count()
+        from django.db.models import Case, When
         total_order_value = active_orders.aggregate(Sum('total_amount'))['total_amount__sum'] or 0
-        total_paid = active_orders.aggregate(Sum('paid_amount'))['paid_amount__sum'] or 0
+        total_paid = active_orders.aggregate(
+            effective_paid=Sum(
+                Case(
+                    When(payment_status__in=['Paid', 'Advance Payment Received'], then=F('total_amount')),
+                    default=F('paid_amount'),
+                    output_field=DecimalField(max_digits=14, decimal_places=2),
+                )
+            )
+        )['effective_paid'] or 0
         total_pending = total_order_value - total_paid
         cancelled_orders = cancelled_qs.count()
         cancelled_amount = cancelled_qs.aggregate(Sum('total_amount'))['total_amount__sum'] or 0
@@ -1458,6 +1467,21 @@ class ProductViewSet(viewsets.ModelViewSet):
 
     def perform_destroy(self, instance):
         instance.delete(user=self.request.user)
+
+    @action(detail=False, methods=['get'], url_path='unique_titles')
+    def unique_titles(self, request):
+        q = request.query_params.get('q', '').strip()
+        qs = Product.objects.all()
+        if q:
+            qs = qs.filter(title__icontains=q)
+        titles = (
+            qs.values_list('title', flat=True)
+            .exclude(title__isnull=True)
+            .exclude(title__exact='')
+            .distinct()
+            .order_by('title')[:20]
+        )
+        return Response(list(titles))
 
     @action(detail=False, methods=['post'], url_path='bulk-import', parser_classes=[MultiPartParser, FormParser])
     def bulk_import(self, request):
@@ -1830,11 +1854,16 @@ class OrderViewSet(viewsets.ModelViewSet):
             queryset = queryset.filter(agent__username=agent)
         payment_balance = self.request.query_params.get('payment_balance')
         if payment_balance:
-            from django.db.models import F
+            from django.db.models import F, Q
             if payment_balance in ['pending', 'has_pending']:
-                queryset = queryset.filter(total_amount__gt=F('paid_amount'))
+                queryset = queryset.filter(total_amount__gt=F('paid_amount')).exclude(
+                    payment_status__in=['Paid', 'Advance Payment Received']
+                )
             elif payment_balance in ['fully_paid', 'paid']:
-                queryset = queryset.filter(paid_amount__gte=F('total_amount'))
+                queryset = queryset.filter(
+                    Q(paid_amount__gte=F('total_amount')) |
+                    Q(payment_status__in=['Paid', 'Advance Payment Received'])
+                )
         if status:
             queryset = queryset.filter(status__iexact=status)
         if payment_status:
@@ -1961,35 +1990,83 @@ class OrderViewSet(viewsets.ModelViewSet):
     def export_excel(self, request):
         queryset = self.get_queryset()
         queryset = self.filter_queryset(queryset)
-        
-        # Prefetch customer and items for performance
-        queryset = queryset.select_related('customer', 'agent', 'created_by').prefetch_related('items__product')
-        
+
+        # Prefetch customer, phones, types, and items for performance
+        queryset = queryset.select_related(
+            'customer', 'customer__customer_type', 'customer__company_type', 'agent', 'created_by'
+        ).prefetch_related('items__product', 'customer__phones')
+
         orders_data = []
         for order in queryset:
             # Address formatting
             delivery_address = order.get_full_delivery_address()
             if not delivery_address:
                 delivery_address = order.delivery_address or ''
+            if not delivery_address and order.customer:
+                cust_addr_parts = [
+                    order.customer.house_flat_no,
+                    order.customer.wing_lane,
+                    order.customer.society_colony,
+                    order.customer.landmark,
+                    order.customer.area,
+                    order.customer.city,
+                    order.customer.district,
+                    order.customer.state,
+                    order.customer.pincode,
+                ]
+                delivery_address = ', '.join(filter(None, cust_addr_parts))
 
-            total_amount = float(order.total_amount)
-            
-            # Subtotal and GST bifurcation
+            total_amount = round(float(order.total_amount or 0), 2)
+            if order.payment_status in ['Paid', 'Advance Payment Received']:
+                paid_amount = total_amount
+            else:
+                paid_amount = round(float(order.paid_amount or 0), 2)
+            remaining_amount = round(max(0.0, total_amount - paid_amount), 2)
+
+            # Collect all customer phone numbers
+            primary_phone = (order.customer.phone or '').strip() if order.customer else ''
+            all_phones_list = []
+            seen_phones = set()
+            if order.customer:
+                for ph in order.customer.phones.all():
+                    num = (ph.phone or '').strip()
+                    if num and num not in seen_phones:
+                        seen_phones.add(num)
+                        label = f"{num} (P)" if ph.is_primary else num
+                        all_phones_list.append(label)
+            if primary_phone and primary_phone not in seen_phones:
+                all_phones_list.insert(0, f"{primary_phone} (P)")
+            all_phones_str = ', '.join(all_phones_list)
+
+            # Subtotal, GST bifurcation, and items summary
             without_gst_total = 0.0
-            customer_state = order.customer.state or ''
+            gst_rates_used = set()
+            items_summary = []
+            customer_state = (order.delivery_state or (order.customer.state if order.customer else '') or '')
             is_maharashtra = 'maharashtra' in customer_state.lower() or not customer_state.strip()
-            
-            for item in order.items.all():
+
+            order_items = list(order.items.all())
+            for item in order_items:
+                title = item.product.title if item.product else 'Product'
+                tag = ' (Free)' if item.is_free else (' (Gift)' if item.is_gift else '')
+                items_summary.append(f"{title} x{item.quantity}{tag}")
                 if item.is_free or item.is_gift:
                     continue
-                item_total = float(item.total_price)
-                gst_rate = float(item.gst_rate)
+                item_total = float(item.total_price or 0)
+                gst_rate = float(item.gst_rate or 0)
+                if gst_rate > 0:
+                    gst_rates_used.add(f"{gst_rate:g}%")
                 taxable_value = item_total / (1.0 + (gst_rate / 100.0))
                 without_gst_total += taxable_value
-            
-            without_gst_total = round(without_gst_total, 2)
-            total_gst = round(total_amount - without_gst_total, 2)
-            
+
+            if len(order_items) == 0 and total_amount > 0:
+                without_gst_total = round(total_amount / 1.18, 2)
+                gst_rates_used.add("18%")
+            else:
+                without_gst_total = round(without_gst_total, 2)
+
+            total_gst = round(max(0.0, total_amount - without_gst_total), 2)
+
             if is_maharashtra:
                 cgst_total = round(total_gst / 2.0, 2)
                 sgst_total = round(total_gst / 2.0, 2)
@@ -1998,23 +2075,39 @@ class OrderViewSet(viewsets.ModelViewSet):
                 cgst_total = 0.0
                 sgst_total = 0.0
                 igst_total = total_gst
-                
+
             orders_data.append({
+                'Order ID': order.order_id or f"ORD-{order.id}",
                 'Order Date': order.order_date.strftime('%Y-%m-%d') if order.order_date else '',
-                'Customer Name': f"{order.customer.name or ''} {order.customer.surname or ''}".strip(),
-                'Organization Name': order.customer.company_name or '',
-                'Contact Number': order.customer.phone or '',
-                'Address': delivery_address,
+                'Created At': order.created_at.strftime('%Y-%m-%d %H:%M') if order.created_at else '',
+                'Order Status': order.get_status_display(),
+                'Payment Status': order.get_payment_status_display(),
+                'Payment Balance Status': 'Fully Paid' if remaining_amount <= 0 else 'Pending',
                 'Total Amount': total_amount,
+                'Paid Amount': paid_amount,
+                'Remaining Amount': remaining_amount,
+                'Follow-up Date': order.followup_date.strftime('%Y-%m-%d') if order.followup_date else '',
                 'Without GST Amount': without_gst_total,
+                'GST Rate(s)': ', '.join(sorted(gst_rates_used)) if gst_rates_used else '0%',
                 'CGST Amount': cgst_total,
                 'SGST Amount': sgst_total,
                 'IGST Amount': igst_total,
                 'Total GST Amount': total_gst,
-                'Status': order.get_status_display(),
-                'Payment Status': order.get_payment_status_display()
+                'Customer Name': f"{order.customer.name or ''} {order.customer.surname or ''}".strip() if order.customer else '',
+                'Customer Type': order.customer.customer_type.name if order.customer and order.customer.customer_type else '',
+                'Organization Name': order.customer.company_name or '' if order.customer else '',
+                'Organization Type': order.customer.company_type.name if order.customer and order.customer.company_type else '',
+                'Customer GSTIN': order.customer.gstin_no or '' if order.customer else '',
+                'Primary Phone': primary_phone,
+                'All Contact Numbers': all_phones_str,
+                'Telecaller / Agent': order.agent.username if order.agent else '',
+                'Created By': order.created_by.username if order.created_by else '',
+                'Products / Items': ', '.join(items_summary),
+                'Delivery Address': delivery_address,
+                'State': customer_state,
+                'Pincode': order.delivery_pincode or (order.customer.pincode if order.customer else '') or '',
             })
-            
+
         return Response({
             'orders': orders_data,
             'total_count': len(orders_data)

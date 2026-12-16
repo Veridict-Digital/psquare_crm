@@ -14,9 +14,11 @@ def generate_otp():
     return ''.join(random.choices(string.digits, k=6))
 
 def send_otp_email(email, otp, purpose):
+    if not settings.EMAIL_HOST_USER or not settings.EMAIL_HOST_PASSWORD:
+        raise ValueError("Email SMTP credentials (EMAIL_HOST_USER / EMAIL_HOST_PASSWORD) are not configured on the server.")
     subject = f'Your OTP for {purpose}'
     message = f'Your OTP is: {otp}. It will expire in 5 minutes.'
-    send_mail(subject, message, settings.DEFAULT_FROM_EMAIL, [email])
+    send_mail(subject, message, settings.DEFAULT_FROM_EMAIL or settings.EMAIL_HOST_USER, [email])
 
 @api_view(['POST'])
 @permission_classes([AllowAny])
@@ -32,7 +34,10 @@ def send_registration_otp(request):
     OTP.objects.filter(email=email, purpose='registration', is_used=False).update(is_used=True)
     OTP.objects.create(email=email, otp=otp, purpose='registration')
 
-    send_otp_email(email, otp, 'Registration')
+    try:
+        send_otp_email(email, otp, 'Registration')
+    except Exception as e:
+        return Response({'error': f'Failed to send OTP email: {str(e)}'}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
     return Response({'message': 'OTP sent successfully'})
 
 @api_view(['POST'])
@@ -41,6 +46,7 @@ def verify_registration_otp(request):
     email = request.data.get('email')
     otp = request.data.get('otp')
     username = request.data.get('username')
+    password = request.data.get('password')
     role = request.data.get('role', 'Employee')
     if role == 'Admin':
         role = 'Employee'  # Never allow public registration as Admin
@@ -85,7 +91,10 @@ def send_password_reset_otp(request):
     OTP.objects.filter(email=email, purpose='password_reset', is_used=False).update(is_used=True)
     OTP.objects.create(email=email, otp=otp, purpose='password_reset')
 
-    send_otp_email(email, otp, 'Password Reset')
+    try:
+        send_otp_email(email, otp, 'Password Reset')
+    except Exception as e:
+        return Response({'error': f'Failed to send OTP email: {str(e)}'}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
     return Response({'message': 'OTP sent successfully'})
 
 @api_view(['POST'])

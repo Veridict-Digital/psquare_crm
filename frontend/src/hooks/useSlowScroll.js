@@ -1,24 +1,57 @@
 import { useEffect } from 'react';
 
-/** Approx. height of one dropdown option/row (px). */
-const ITEM_HEIGHT = 28;
-/** How many options to move per mouse-wheel notch. */
-const ITEMS_PER_NOTCH = 2.5;
-/** Only slow-scroll short panels (dropdown lists), not full page areas. */
-const MAX_DROPDOWN_HEIGHT = 360;
+/** Fallback height of one dropdown option/row (px) if not measurable. */
+const DEFAULT_ITEM_HEIGHT = 36;
+/** Exact number of options to scroll per wheel notch / step (3x slower). */
+const OPTIONS_PER_SCROLL = 1;
+/** Minimum ms between scroll steps so trackpads/fast wheels stay very slow. */
+const STEP_COOLDOWN_MS = 160;
+/** Cover all dropdown heights (including max-h-96 / 26rem / 500px), not full-page wrappers. */
+const MAX_DROPDOWN_HEIGHT = 540;
+
+const scrollState = new WeakMap();
+
+function getOptionHeight(el) {
+  const children = el.children;
+  for (let i = 0; i < Math.min(children.length, 6); i++) {
+    const rect = children[i].getBoundingClientRect();
+    if (rect.height >= 20 && rect.height <= 72) {
+      return rect.height;
+    }
+  }
+  return DEFAULT_ITEM_HEIGHT;
+}
 
 function applySlowWheel(el, e) {
-  const direction = Math.sign(e.deltaY) || Math.sign(e.deltaX);
+  const rawDelta = e.deltaY || e.deltaX;
+  const direction = Math.sign(rawDelta);
   if (!direction) return false;
 
+  // Always block native fast scroll on matching dropdowns
   e.preventDefault();
   e.stopPropagation();
-  el.scrollTop += direction * ITEM_HEIGHT * ITEMS_PER_NOTCH;
+
+  const now = performance.now();
+  let state = scrollState.get(el);
+  if (!state) {
+    state = { lastStepTime: 0 };
+    scrollState.set(el, state);
+  }
+
+  // Throttle rapid / inertial wheel events so one scroll only moves next 3 options
+  if (now - state.lastStepTime < STEP_COOLDOWN_MS) {
+    return true;
+  }
+
+  state.lastStepTime = now;
+  const stepPx = getOptionHeight(el) * OPTIONS_PER_SCROLL;
+  el.scrollTop += direction * stepPx;
   return true;
 }
 
 function isSlowScrollTarget(el) {
   if (!el || el.nodeType !== 1) return false;
+  if (el === document.documentElement || el === document.body) return false;
   if (el.dataset.slowScroll === 'off') return false;
   if (el.tagName === 'TEXTAREA' || el.tagName === 'INPUT') return false;
 
@@ -38,20 +71,14 @@ function isSlowScrollTarget(el) {
     (overflowY === 'auto' || overflowY === 'scroll') &&
     el.scrollHeight > el.clientHeight + 1;
 
-  // Short scrollable panels ≈ dropdown option lists
+  // Short/medium scrollable panels ≈ dropdown option lists
   return canScroll && el.clientHeight > 0 && el.clientHeight <= MAX_DROPDOWN_HEIGHT;
 }
 
 /**
- * Global slow mouse-wheel for dropdown-style lists:
- * ~2–3 options per scroll notch instead of jumping many at once.
- *
- * Covers:
- * - [data-slow-scroll] panels
- * - short overflow scroll areas (assumption lists, compact menus)
- * - native <select size="N"> listboxes
- *
- * Note: OS-native single-line <select> popups cannot be controlled by the browser.
+ * Global uniform slow mouse-wheel for all dropdown lists:
+ * Scrolls exactly the next 3 options per scroll step at the same speed
+ * across all dropdowns, regardless of mouse wheel speed or trackpad bursts.
  */
 export function useGlobalSlowScroll() {
   useEffect(() => {

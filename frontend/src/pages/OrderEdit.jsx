@@ -61,6 +61,14 @@ const OrderEdit = () => {
     queryFn: () => axios.get("/api/customers/").then((res) => res.data),
   });
 
+  const capitalizeWords = (str) => {
+    if (!str) return '';
+    return str
+      .split(' ')
+      .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+      .join(' ');
+  };
+
   const [formData, setFormData] = useState({
     customer: '',
     agent: '',
@@ -72,6 +80,16 @@ const OrderEdit = () => {
     partial_amount: 0,
     delivery_address: '',
     delivery_option: 'primary',
+    delivery_house_flat_no: '',
+    delivery_wing_lane: '',
+    delivery_society_colony: '',
+    delivery_landmark: '',
+    delivery_area: '',
+    delivery_pincode: '',
+    delivery_state: '',
+    delivery_district: '',
+    delivery_tahsil: '',
+    delivery_city: '',
     order_date: '',
     created_at: '',
   });
@@ -103,6 +121,16 @@ const OrderEdit = () => {
         partial_amount: (order.payment_status === 'Partial' ? order.paid_amount : 0) || 0,
         delivery_address: order.delivery_address || '',
         delivery_option: order.delivery_option === 'custom' ? 'custom' : 'primary',
+        delivery_house_flat_no: order.delivery_house_flat_no || '',
+        delivery_wing_lane: order.delivery_wing_lane || '',
+        delivery_society_colony: order.delivery_society_colony || '',
+        delivery_landmark: order.delivery_landmark || '',
+        delivery_area: order.delivery_area || '',
+        delivery_pincode: order.delivery_pincode || '',
+        delivery_state: order.delivery_state || '',
+        delivery_district: order.delivery_district || '',
+        delivery_tahsil: order.delivery_tahsil || '',
+        delivery_city: order.delivery_city || '',
         order_date: order.order_date || '',
         created_at: order.created_at ? order.created_at.split('T')[0] : '',
       });
@@ -147,8 +175,11 @@ const OrderEdit = () => {
   }, []);
 
   const mutation = useMutation({
-    mutationFn: async (data) => {
-      const response = await axios.put(`/api/orders/${id}/`, data);
+    mutationFn: async ({ orderData, customerAddressUpdate }) => {
+      const response = await axios.put(`/api/orders/${id}/`, orderData);
+      if (customerAddressUpdate && orderData.customer) {
+        await axios.patch(`/api/customers/${orderData.customer}/`, customerAddressUpdate);
+      }
       return response.data;
     },
     onSuccess: (data) => {
@@ -162,6 +193,9 @@ const OrderEdit = () => {
       queryClient.invalidateQueries(['order', id]);
       queryClient.invalidateQueries(['orders']);
       queryClient.invalidateQueries(['customers']);
+      if (formData.customer) {
+        queryClient.invalidateQueries(['customer-details', String(formData.customer)]);
+      }
     },
     onError: (error) => {
       if (error.response && error.response.data) {
@@ -181,7 +215,22 @@ const OrderEdit = () => {
 
   const handleFormChange = (e) => {
     const { name, value } = e.target;
-    setFormData((prev) => ({ ...prev, [name]: value }));
+    const isCapitalizedAddressField =
+      name === 'delivery_address' ||
+      [
+        'delivery_house_flat_no',
+        'delivery_wing_lane',
+        'delivery_society_colony',
+        'delivery_landmark',
+        'delivery_area',
+        'delivery_state',
+        'delivery_district',
+        'delivery_tahsil',
+        'delivery_city',
+      ].includes(name);
+
+    const nextValue = isCapitalizedAddressField ? capitalizeWords(value) : value;
+    setFormData((prev) => ({ ...prev, [name]: nextValue }));
 
     // Set followup date if payment status is credit
     if (name === 'payment_status' && value === 'Credit') {
@@ -194,7 +243,7 @@ const OrderEdit = () => {
         followup_date: followupDate,
         partial_amount: 0,
       }));
-    } else if (name === 'payment_status' && value === 'Paid') {
+    } else if (name === 'payment_status' && (value === 'Paid' || value === 'Advance Payment Received')) {
       setFormData((prev) => ({
         ...prev,
         followup_date: '',
@@ -207,7 +256,7 @@ const OrderEdit = () => {
     // Handle delivery option change
     if (name === 'delivery_option') {
       if (value === 'primary' && formData.customer) {
-        const customer = customers?.results?.find(
+        const customer = (customers?.results || customers || []).find(
           (c) => c.id.toString() === formData.customer.toString(),
         );
         if (customer) {
@@ -215,6 +264,7 @@ const OrderEdit = () => {
             customer.house_flat_no,
             customer.wing_lane,
             customer.society_colony,
+            customer.landmark,
             customer.area,
             customer.city,
             customer.district,
@@ -223,10 +273,36 @@ const OrderEdit = () => {
           ]
             .filter(Boolean)
             .join(', ');
-          setFormData((prev) => ({ ...prev, delivery_address: fullAddress }));
+          setFormData((prev) => ({
+            ...prev,
+            delivery_address: fullAddress,
+            delivery_house_flat_no: customer.house_flat_no || '',
+            delivery_wing_lane: customer.wing_lane || '',
+            delivery_society_colony: customer.society_colony || '',
+            delivery_landmark: customer.landmark || '',
+            delivery_area: customer.area || '',
+            delivery_pincode: customer.pincode || '',
+            delivery_state: customer.state || '',
+            delivery_district: customer.district || '',
+            delivery_tahsil: customer.tahsil || '',
+            delivery_city: customer.city || '',
+          }));
         }
       } else if (value === 'custom') {
-        setFormData((prev) => ({ ...prev, delivery_address: '' }));
+        setFormData((prev) => ({
+          ...prev,
+          delivery_address: '',
+          delivery_house_flat_no: '',
+          delivery_wing_lane: '',
+          delivery_society_colony: '',
+          delivery_landmark: '',
+          delivery_area: '',
+          delivery_pincode: '',
+          delivery_state: '',
+          delivery_district: '',
+          delivery_tahsil: '',
+          delivery_city: '',
+        }));
       }
     }
   };
@@ -239,6 +315,23 @@ const OrderEdit = () => {
       return;
     }
 
+    const customStructuredParts = [
+      formData.delivery_house_flat_no,
+      formData.delivery_wing_lane,
+      formData.delivery_society_colony,
+      formData.delivery_landmark,
+      formData.delivery_area,
+      formData.delivery_city,
+      formData.delivery_district,
+      formData.delivery_state,
+      formData.delivery_pincode,
+    ].filter(Boolean);
+
+    const resolvedDeliveryAddress =
+      formData.delivery_option === 'custom' && customStructuredParts.length > 0
+        ? customStructuredParts.join(', ')
+        : capitalizeWords(formData.delivery_address);
+
     const orderData = {
       customer: formData.customer,
       agent: formData.agent || undefined,
@@ -246,10 +339,20 @@ const OrderEdit = () => {
       payment_status: formData.payment_status,
       ...(formData.followup_date && { followup_date: formData.followup_date }),
       delivery_option: formData.delivery_option || 'primary',
-      delivery_address: formData.delivery_address,
+      delivery_address: resolvedDeliveryAddress,
+      delivery_house_flat_no: formData.delivery_house_flat_no || null,
+      delivery_wing_lane: formData.delivery_wing_lane || null,
+      delivery_society_colony: formData.delivery_society_colony || null,
+      delivery_landmark: formData.delivery_landmark || null,
+      delivery_area: formData.delivery_area || null,
+      delivery_pincode: formData.delivery_pincode || null,
+      delivery_state: formData.delivery_state || null,
+      delivery_district: formData.delivery_district || null,
+      delivery_tahsil: formData.delivery_tahsil || null,
+      delivery_city: formData.delivery_city || null,
       total_amount: parseFloat(formData.total_amount),
       paid_amount:
-        formData.payment_status === 'Paid'
+        formData.payment_status === 'Paid' || formData.payment_status === 'Advance Payment Received'
           ? parseFloat(formData.total_amount)
           : formData.payment_status === 'Partial'
             ? parseFloat(formData.partial_amount)
@@ -257,23 +360,24 @@ const OrderEdit = () => {
       order_date: formData.order_date,
       created_at: formData.created_at,
     };
-            {/* Created At Field */}
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2 flex items-center">
-                <Calendar className="w-4 h-4 mr-2 text-green-500" />
-                Created At
-              </label>
-              <input
-                type="date"
-                name="created_at"
-                value={formData.created_at}
-                onChange={handleFormChange}
-                className="w-full px-4 py-3 border border-gray-300 rounded-xl focus:ring-2 focus:ring-green-500 focus:border-green-500 transition-all duration-200 bg-white hover:bg-gray-50"
-                required
-              />
-            </div>
 
-    mutation.mutate(orderData);
+    const customerAddressUpdate =
+      formData.delivery_option === 'custom'
+        ? {
+            house_flat_no: formData.delivery_house_flat_no || null,
+            wing_lane: formData.delivery_wing_lane || null,
+            society_colony: formData.delivery_society_colony || null,
+            landmark: formData.delivery_landmark || null,
+            area: formData.delivery_area || null,
+            pincode: formData.delivery_pincode || null,
+            state: formData.delivery_state || null,
+            district: formData.delivery_district || null,
+            tahsil: formData.delivery_tahsil || null,
+            city: formData.delivery_city || null,
+          }
+        : null;
+
+    mutation.mutate({ orderData, customerAddressUpdate });
   };
 
   if (isLoading) return (
@@ -458,10 +562,11 @@ const OrderEdit = () => {
                 Payment Status
               </label>
               {(() => {
-                const PAYMENT_STATUS_RANK = { 'No Status': 0, Credit: 1, COD: 1, Advance: 2, 'Advance Payment Received': 2, Partial: 3, Paid: 4 };
+                const PAYMENT_STATUS_RANK = { 'No Status': 0, Credit: 1, COD: 1, Advance: 2, Partial: 3, Paid: 4, 'Advance Payment Received': 4 };
                 const originalPaymentStatus = initialOrderState.payment_status || order?.payment_status || 'No Status';
                 const originalPayRank = PAYMENT_STATUS_RANK[originalPaymentStatus] ?? 0;
-                const isOriginalPaid = originalPaymentStatus === 'Paid';
+                const isOriginalPaid = originalPaymentStatus === 'Paid' || originalPaymentStatus === 'Advance Payment Received';
+                const isAdvPayRec = originalPaymentStatus === 'Advance Payment Received' || formData.payment_status === 'Advance Payment Received';
 
                 return (
                   <select
@@ -475,9 +580,13 @@ const OrderEdit = () => {
                     <option value="Credit" disabled={originalPayRank > 1}>Credit {originalPayRank > 1 ? '(Not allowed)' : ''}</option>
                     <option value="COD" disabled={originalPayRank > 1}>COD {originalPayRank > 1 ? '(Not allowed)' : ''}</option>
                     <option value="Advance" disabled={originalPayRank > 2}>Advance {originalPayRank > 2 ? '(Not allowed)' : ''}</option>
-                    <option value="Advance Payment Received" disabled={originalPayRank > 2}>Advance Payment Received {originalPayRank > 2 ? '(Not allowed)' : ''}</option>
-                    <option value="Partial" disabled={originalPayRank > 3}>Partial {originalPayRank > 3 ? '(Not allowed)' : ''}</option>
-                    <option value="Paid" disabled={originalPayRank > 4}>Paid</option>
+                    <option value="Advance Payment Received" disabled={originalPayRank > 4}>Advance Payment Received</option>
+                    {!isAdvPayRec && (
+                      <>
+                        <option value="Partial" disabled={originalPayRank > 3}>Partial {originalPayRank > 3 ? '(Not allowed)' : ''}</option>
+                        <option value="Paid" disabled={originalPayRank > 4}>Paid</option>
+                      </>
+                    )}
                   </select>
                 );
               })()}
@@ -521,6 +630,128 @@ const OrderEdit = () => {
               />
             </div>
           </div>
+
+          {/* Structured Custom Delivery Address Fields (Syncs to Customer Details) */}
+          {formData.delivery_option === 'custom' && (
+            <div className="mt-4 p-4 bg-blue-50/50 border border-blue-200 rounded-xl">
+              <div className="text-xs font-semibold text-blue-700 uppercase tracking-wider mb-3">
+                Custom Delivery Address Details (Auto-capitalizes & updates Customer Address)
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-5 gap-3">
+                <div>
+                  <label className="block text-xs font-medium text-gray-600 mb-1">House / Flat No</label>
+                  <input
+                    type="text"
+                    name="delivery_house_flat_no"
+                    value={formData.delivery_house_flat_no}
+                    onChange={handleFormChange}
+                    placeholder="House / Flat No"
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white focus:ring-2 focus:ring-blue-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-gray-600 mb-1">Wing / Lane</label>
+                  <input
+                    type="text"
+                    name="delivery_wing_lane"
+                    value={formData.delivery_wing_lane}
+                    onChange={handleFormChange}
+                    placeholder="Wing / Lane"
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white focus:ring-2 focus:ring-blue-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-gray-600 mb-1">Society / Colony</label>
+                  <input
+                    type="text"
+                    name="delivery_society_colony"
+                    value={formData.delivery_society_colony}
+                    onChange={handleFormChange}
+                    placeholder="Society / Colony"
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white focus:ring-2 focus:ring-blue-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-gray-600 mb-1">Landmark</label>
+                  <input
+                    type="text"
+                    name="delivery_landmark"
+                    value={formData.delivery_landmark}
+                    onChange={handleFormChange}
+                    placeholder="Landmark"
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white focus:ring-2 focus:ring-blue-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-gray-600 mb-1">Area</label>
+                  <input
+                    type="text"
+                    name="delivery_area"
+                    value={formData.delivery_area}
+                    onChange={handleFormChange}
+                    placeholder="Area"
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white focus:ring-2 focus:ring-blue-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-gray-600 mb-1">City</label>
+                  <input
+                    type="text"
+                    name="delivery_city"
+                    value={formData.delivery_city}
+                    onChange={handleFormChange}
+                    placeholder="City"
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white focus:ring-2 focus:ring-blue-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-gray-600 mb-1">Tahsil</label>
+                  <input
+                    type="text"
+                    name="delivery_tahsil"
+                    value={formData.delivery_tahsil}
+                    onChange={handleFormChange}
+                    placeholder="Tahsil"
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white focus:ring-2 focus:ring-blue-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-gray-600 mb-1">District</label>
+                  <input
+                    type="text"
+                    name="delivery_district"
+                    value={formData.delivery_district}
+                    onChange={handleFormChange}
+                    placeholder="District"
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white focus:ring-2 focus:ring-blue-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-gray-600 mb-1">State</label>
+                  <input
+                    type="text"
+                    name="delivery_state"
+                    value={formData.delivery_state}
+                    onChange={handleFormChange}
+                    placeholder="State"
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white focus:ring-2 focus:ring-blue-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-gray-600 mb-1">Pincode</label>
+                  <input
+                    type="text"
+                    name="delivery_pincode"
+                    value={formData.delivery_pincode}
+                    onChange={handleFormChange}
+                    placeholder="Pincode"
+                    maxLength="6"
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white focus:ring-2 focus:ring-blue-500"
+                  />
+                </div>
+              </div>
+            </div>
+          )}
 
           {/* Conditional Fields */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mt-4">
@@ -689,7 +920,7 @@ const OrderEdit = () => {
               </div>
               <div className="text-2xl font-bold text-green-900">
                 ₹{(
-                  formData.payment_status === 'Paid'
+                  formData.payment_status === 'Paid' || formData.payment_status === 'Advance Payment Received'
                     ? parseFloat(formData.total_amount)
                     : formData.payment_status === 'Partial'
                       ? parseFloat(formData.partial_amount)
@@ -705,7 +936,7 @@ const OrderEdit = () => {
               <div className="text-2xl font-bold text-red-900">
                 ₹{(
                   parseFloat(formData.total_amount) - (
-                    formData.payment_status === 'Paid'
+                    formData.payment_status === 'Paid' || formData.payment_status === 'Advance Payment Received'
                       ? parseFloat(formData.total_amount)
                       : formData.payment_status === 'Partial'
                         ? parseFloat(formData.partial_amount)
